@@ -2,7 +2,8 @@ import io, numpy as np, pandas as pd, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-D = "/tmp/claude-0/s/674998405493/scratchpad/ff/"
+import os
+D = os.environ.get("FF_DIR", "/tmp/claude-0/s/674998405493/scratchpad/ff/")
 OUT = "/home/user/ticmas/output/"
 import os; os.makedirs(OUT, exist_ok=True)
 
@@ -22,10 +23,12 @@ def monthly_block(path, header_start, ncols_hint=None):
 
 p25 = monthly_block(D + "25_Portfolios_5x5.csv", "Average Value Weighted Returns -- Monthly")
 ff = monthly_block(D + "F-F_Research_Data_Factors.csv", ",Mkt-RF")
-s = p25["SMALL HiBM"].rename("Small HiBM (VW)")
+p100 = monthly_block(D + "100_Portfolios_10x10.csv", "Average Value Weighted Returns -- Monthly")
+s = p25["SMALL HiBM"].rename("Small HiBM quintil (VW)")
+d10 = p100["SMALL HiBM"].rename("Small HiBM decil (VW)")
 m = (ff["Mkt-RF"] + ff["RF"]).rename("FF Mkt")
 rf = ff["RF"]
-df = pd.concat([s, m, rf.rename("RF")], axis=1).dropna()
+df = pd.concat([s, d10, m, rf.rename("RF")], axis=1).dropna()
 
 def metrics(r, rf):
     n = len(r); yrs = n / 12
@@ -46,12 +49,13 @@ def metrics(r, rf):
     }
 
 samples = {"Full sample": None, "Desde 1990": "1990-01", "Desde 2000": "2000-01"}
-C = {"Small HiBM (VW)": "#c0392b", "FF Mkt": "#2c3e50"}
-fig, ax = plt.subplots(3, 3, figsize=(18, 12), constrained_layout=True)
+C = {"Small HiBM quintil (VW)": "#c0392b", "Small HiBM decil (VW)": "#e69f00", "FF Mkt": "#2c3e50"}
+COLS = list(C)
+fig, ax = plt.subplots(3, 3, figsize=(20, 12), constrained_layout=True)
 tables = {}
 for j, (name, st) in enumerate(samples.items()):
     d = df if st is None else df.loc[st:]
-    t = pd.DataFrame({c: metrics(d[c], d["RF"]) for c in ["Small HiBM (VW)", "FF Mkt"]})
+    t = pd.DataFrame({c: metrics(d[c], d["RF"]) for c in COLS})
     tables[name] = t
     per = f"{d.index[0]}–{d.index[-1]}"
     for c in t.columns:
@@ -63,15 +67,16 @@ for j, (name, st) in enumerate(samples.items()):
     ax[0, j].legend(frameon=False); ax[0, j].grid(alpha=.25)
     ax[1, j].set_title("Drawdown (%)"); ax[1, j].grid(alpha=.25)
     keys = ["Retorno anual (geom.)", "Volatilidad anual", "Max drawdown"]
-    x = np.arange(len(keys)); w = .38
+    x = np.arange(len(keys)); w = .27
     for k, c in enumerate(t.columns):
         v = [t.loc[q, c] * 100 for q in keys]
-        b = ax[2, j].bar(x + (k - .5) * w, v, w, color=C[c], label=c)
+        b = ax[2, j].bar(x + (k - 1) * w, v, w, color=C[c], label=c)
         ax[2, j].bar_label(b, fmt="%.1f", fontsize=8)
     ax[2, j].set_xticks(x, ["Ret. geom. %", "Vol %", "MaxDD %"])
-    sh = " | ".join(f"{c.split(' ')[0]} Sharpe {t.loc['Sharpe', c]:.2f}" for c in t.columns)
-    ax[2, j].set_title(sh, fontsize=10); ax[2, j].axhline(0, color="k", lw=.5)
-fig.suptitle("Fama-French Small HiBM (25 Portf. 5x5, value-weighted, ME1×BM5) vs FF Mkt (Mkt-RF+RF)", fontsize=14)
+    lab = {"Small HiBM quintil (VW)": "Quintil", "Small HiBM decil (VW)": "Decil", "FF Mkt": "Mkt"}
+    sh = "  |  ".join(f"{lab[c]} Sharpe {t.loc['Sharpe', c]:.2f}" for c in t.columns)
+    ax[2, j].set_title(sh, fontsize=9); ax[2, j].axhline(0, color="k", lw=.5)
+fig.suptitle("Fama-French Small HiBM quintil (5x5 ME1×BM5) y decil (10x10 ME1×BM10), value-weighted, vs FF Mkt (Mkt-RF+RF)", fontsize=14)
 fig.savefig(OUT + "small_hibm_vs_mkt.png", dpi=130)
 
 pd.set_option("display.width", 200)
